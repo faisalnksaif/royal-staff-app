@@ -236,4 +236,40 @@ async function setBreakExcessWaiver(
   return data
 }
 
-export const attendanceService = { scanFace, getRecentScans, enrollFace, deleteFaceEnrollment, getAttendance, getAttendanceSummary, getAttendanceDashboard, getMonthlyAttendance, getStaff, editSessions, decideOvertime, setBreakExcessWaiver }
+/** Exempt (true) or un-exempt a late day from the three-day lateness rule. */
+async function setLateExemption(
+  staffId: number,
+  date: string,
+  exempt: boolean,
+  reason?: string
+): Promise<{ success: boolean; data: AttendanceRecord }> {
+  const { data } = await api.http.request<{ success: boolean; data: AttendanceRecord }>({
+    path: `/attendance/${staffId}/${date}/late-exemption`,
+    method: "PATCH",
+    body: { exempt, reason },
+    type: ContentType.Json,
+    secure: true,
+    format: "json",
+  })
+  return data
+}
+
+/** Grant (true) or revoke permission to arrive late on a date - before or after the day. */
+async function setLatePermission(
+  staffId: number,
+  date: string,
+  granted: boolean,
+  reason?: string
+): Promise<{ success: boolean; data: { staffId: number; date: string; latePermission: boolean } }> {
+  const { data } = await api.http.request<{ success: boolean; data: { staffId: number; date: string; latePermission: boolean } }>({
+    path: `/attendance/${staffId}/${date}/late-permission`,
+    method: "PATCH",
+    body: { granted, reason },
+    type: ContentType.Json,
+    secure: true,
+    format: "json",
+  })
+  return data
+}
+
+export const attendanceService = { scanFace, getRecentScans, enrollFace, deleteFaceEnrollment, getAttendance, getAttendanceSummary, getAttendanceDashboard, getMonthlyAttendance, getStaff, editSessions, decideOvertime, setBreakExcessWaiver, setLateExemption, setLatePermission }

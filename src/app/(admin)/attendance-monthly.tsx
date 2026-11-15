@@ -70,6 +70,9 @@ function toAttendanceRecord(
 // A day with no attendance document at all is the one worth chasing, so it
 // gets the warning treatment rather than reading as a quiet blank like an
 // off day or holiday does.
+/** Mirrors the backend's LATE_NEGLIGIBLE_THRESHOLD_MINUTES: below this, a late arrival doesn't count. */
+const LATE_COUNT_MIN_MINUTES = 6
+
 function dayLabel(day: MonthlyAttendanceDay): { label: string; color: string; muted: boolean } {
   if (day.dayType === "no-record") return { label: "No record", color: palette.error.default, muted: false }
   if (day.dayType === "holiday") return { label: day.holidayName ?? "Holiday", color: palette.info.default, muted: true }
@@ -93,9 +96,16 @@ function SummaryTile({ label, value, color }: { label: string; value: string; co
   )
 }
 
-function MonthSummary({ summary }: { summary: MonthlyAttendanceSummary }) {
+function MonthSummary({ summary, lateUsed, lateGrace }: { summary: MonthlyAttendanceSummary; lateUsed: number | null; lateGrace: number }) {
   const { colors } = useTheme()
   const flags: { key: string; label: string; color: string }[] = []
+  // Three-day lateness rule: past the grace, every late day is a half-day.
+  if (lateUsed != null && lateUsed > 0)
+    flags.push({
+      key: "lateCount",
+      label: lateUsed > lateGrace ? `${lateUsed} late days (${lateUsed - lateGrace} half-day)` : `${lateUsed}/${lateGrace} late days used`,
+      color: lateUsed >= lateGrace ? palette.error.default : palette.warning.default,
+    })
   if (summary.noRecordDays > 0)
     flags.push({ key: "noRecord", label: `${summary.noRecordDays} day${summary.noRecordDays > 1 ? "s" : ""} with no record`, color: palette.error.default })
   if (summary.missedCheckoutDays > 0)
@@ -142,6 +152,7 @@ function MonthSummary({ summary }: { summary: MonthlyAttendanceSummary }) {
 
 function DayRow({
   day, record, canEdit, onEdit, canDecideOvertime, onApproveOvertime, onRejectOvertime, onToggleBreakWaiver,
+  lateGrace, onToggleLateExemption, onToggleLatePermission,
 }: {
   day: MonthlyAttendanceDay
   record: AttendanceRecord
@@ -151,6 +162,9 @@ function DayRow({
   onApproveOvertime: (day: MonthlyAttendanceDay) => void
   onRejectOvertime: (day: MonthlyAttendanceDay) => void
   onToggleBreakWaiver: (day: MonthlyAttendanceDay) => void
+  lateGrace: number
+  onToggleLateExemption: (day: MonthlyAttendanceDay) => void
+  onToggleLatePermission: (day: MonthlyAttendanceDay) => void
 }) {
   const { colors } = useTheme()
   const [expanded, setExpanded] = useState(false)
@@ -163,6 +177,22 @@ function DayRow({
 
   const attention = day.dayType === "no-record" || day.hasMissedCheckout
   const showOtChip = canDecideOvertime && day.overtimeApprovalStatus === "pending" && day.pendingOvertimeMinutes > 0
+
+  // Three-day lateness rule. Exempt: any late day (>= 6 min). Permission:
+  // only matters past 30 min, so offer it on such days and on days not
+  // worked yet (granted in advance).
+  const isLateDay = day.lateMinutes >= LATE_COUNT_MIN_MINUTES
+  const lateRuleActions = canDecideOvertime && day.lateRuleApplies && !day.isOffDay
+  const canExempt = lateRuleActions && day.dayType === "working" && isLateDay
+  const notWorkedYet = day.dayType === "future" || (day.dayType === "no-record" && day.date === moment().format("YYYY-MM-DD"))
+  const canPermit = lateRuleActions && (notWorkedYet || day.lateMinutes > 30 || day.latePermission)
+  const lateTag = !day.lateRuleApplies || !isLateDay
+    ? null
+    : day.lateExempt
+      ? "exempt"
+      : day.lateCountNumber != null
+        ? `${day.lateCountNumber}/${lateGrace}`
+        : null
 
   return (
     <View style={[styles.dayCard, { borderColor: attention ? palette.error.default + "55" : (colors.border as string), backgroundColor: colors.surface }]}>
@@ -209,7 +239,12 @@ function DayRow({
           </AppText>
           {day.lateMinutes > 0 && (
             <AppText variant="caption" style={{ color: palette.warning.default, fontSize: 10 }}>
-              {day.lateMinutes}m late
+              {day.lateMinutes}m late{lateTag ? ` · ${lateTag}` : ""}{day.latePermission ? " · permitted" : ""}
+            </AppText>
+          )}
+          {day.lateMinutes === 0 && day.latePermission && (
+            <AppText variant="caption" style={{ color: colors.text.tertiary, fontSize: 10 }}>
+              late permitted
             </AppText>
           )}
           <OvertimeBadge record={record} hidePending={showOtChip} />
@@ -245,6 +280,20 @@ function DayRow({
             <Pressable onPress={() => onToggleBreakWaiver(day)} hitSlop={6}>
               <AppText variant="caption" style={{ color: colors.accent, fontSize: 10 }}>
                 {day.breakExcessWaived ? "Waived · undo" : "Waive"}
+              </AppText>
+            </Pressable>
+          )}
+          {canExempt && (
+            <Pressable onPress={() => onToggleLateExemption(day)} hitSlop={6}>
+              <AppText variant="caption" style={{ color: colors.accent, fontSize: 10 }}>
+                {day.lateExempt ? "Late exempt · undo" : "Exempt late"}
+              </AppText>
+            </Pressable>
+          )}
+          {canPermit && (
+            <Pressable onPress={() => onToggleLatePermission(day)} hitSlop={6}>
+              <AppText variant="caption" style={{ color: colors.accent, fontSize: 10 }}>
+                {day.latePermission ? "Permitted · undo" : "Permit late"}
               </AppText>
             </Pressable>
           )}
@@ -566,6 +615,48 @@ export default function MonthlyAttendanceScreen() {
     [activeStaffId, refetch],
   )
 
+  const handleToggleLateExemption = useCallback(
+    async (day: MonthlyAttendanceDay) => {
+      if (activeStaffId == null) return
+      try {
+        await attendanceService.setLateExemption(activeStaffId, day.date, !day.lateExempt)
+        refetch()
+      } catch (e) {
+        setActionError(
+          e instanceof Error && e.message
+            ? e.message
+            : `Could not update the late exemption for ${moment(day.date).format("D MMM")}. Please try again.`,
+        )
+      }
+    },
+    [activeStaffId, refetch],
+  )
+
+  const handleToggleLatePermission = useCallback(
+    async (day: MonthlyAttendanceDay) => {
+      if (activeStaffId == null) return
+      try {
+        await attendanceService.setLatePermission(activeStaffId, day.date, !day.latePermission)
+        refetch()
+      } catch (e) {
+        setActionError(
+          e instanceof Error && e.message
+            ? e.message
+            : `Could not update late permission for ${moment(day.date).format("D MMM")}. Please try again.`,
+        )
+      }
+    },
+    [activeStaffId, refetch],
+  )
+
+  // Highest place in the month's late count = late days used so far.
+  const lateUsed = useMemo(() => {
+    const days = monthly?.days ?? []
+    if (!days.some((d) => d.lateRuleApplies)) return null
+    return days.reduce((max, d) => Math.max(max, d.lateCountNumber ?? 0), 0)
+  }, [monthly])
+  const lateGrace = monthly?.lateGraceCount ?? 3
+
   const isCurrentMonth = month === CURRENT_MONTH
   const goPrevMonth = useCallback(() => {
     setMonth((m) => moment(m, "YYYY-MM").subtract(1, "month").format("YYYY-MM"))
@@ -670,10 +761,13 @@ export default function MonthlyAttendanceScreen() {
                 onApproveOvertime={handleApproveOvertime}
                 onRejectOvertime={handleRejectOvertime}
                 onToggleBreakWaiver={handleToggleBreakWaiver}
+                lateGrace={lateGrace}
+                onToggleLateExemption={handleToggleLateExemption}
+                onToggleLatePermission={handleToggleLatePermission}
               />
             </AnimatedListItem>
           )}
-          ListHeaderComponent={monthly ? <MonthSummary summary={monthly.summary} /> : null}
+          ListHeaderComponent={monthly ? <MonthSummary summary={monthly.summary} lateUsed={lateUsed} lateGrace={lateGrace} /> : null}
           contentContainerStyle={styles.listContent}
           refreshing={isRefetching}
           onRefresh={refetch}

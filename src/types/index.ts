@@ -608,6 +608,14 @@ export interface MonthlyAttendanceDay {
   breakExcessMinutes: number
   /** Excused from the payroll deduction by a manager/HR/superAdmin. */
   breakExcessWaived: boolean
+  /** Three-day lateness rule applies (false before the switch-over date). */
+  lateRuleApplies: boolean
+  /** A manager permitted arriving late - >30 min isn't an instant half-day. */
+  latePermission: boolean
+  /** A manager exempted the day - it doesn't count toward the monthly 3. */
+  lateExempt: boolean
+  /** This day's place in the month's late count (beyond lateGraceCount = half-day); null if not counted. */
+  lateCountNumber: number | null
   /** Minutes the last checkout fell before shift end (0 within the 5-min grace) - deducted from pay. */
   earlyCheckoutMinutes: number
   isOnLeave: boolean
@@ -647,6 +655,8 @@ export interface MonthlyAttendanceResponse {
     period: { start: string; end: string }
     summary: MonthlyAttendanceSummary
     days: MonthlyAttendanceDay[]
+    /** Late days a month forgiven before they turn into half-days. */
+    lateGraceCount: number
   }
 }
 
