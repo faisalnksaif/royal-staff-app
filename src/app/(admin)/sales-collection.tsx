@@ -97,7 +97,7 @@ export default function SalesCollectionScreen() {
         <View style={{ flex: 1 }}>
           <AppText variant="heading2">Sales & Collection</AppText>
           <AppText variant="caption" color="tertiary">
-            Bills by sales executive · payments within {data?.windowDays ?? 30} days of each bill · {data?.totals.bills ?? 0} bills, {data?.totals.customers ?? 0} customers
+            This month's bills by sales executive · "Collected" counts payments within {data?.windowDays ?? 30} days of each bill ·{data?.totals.bills ?? 0} bills, {data?.totals.customers ?? 0} customers
           </AppText>
         </View>
         <RefreshButton onPress={() => refetch()} isRefreshing={isRefetching} />
@@ -120,13 +120,25 @@ export default function SalesCollectionScreen() {
             </View>
             <View style={[styles.stripCell, styles.stripDivider, { borderLeftColor: colors.border }]}>
               <AppText variant="heading3" style={{ color: palette.success.default }}>₹{formatAmount(data.totals.collected)}</AppText>
-              <AppText variant="caption" color="tertiary">Collected · {pct(data.totals.collected, data.totals.sales)}%</AppText>
+              <AppText variant="caption" color="tertiary">Collected on these bills · {pct(data.totals.collected, data.totals.sales)}%</AppText>
             </View>
             <View style={[styles.stripCell, styles.stripDivider, { borderLeftColor: colors.border }]}>
               <AppText variant="heading3" style={{ color: palette.primary[500] }}>₹{formatIncentive(data.totals.incentive)}</AppText>
               <AppText variant="caption" color="tertiary">Incentive · {data.incentiveRate * 100}%</AppText>
             </View>
           </View>
+
+          {data.totals.received != null && (
+            <View style={[styles.received, { borderBottomColor: colors.border }]}>
+              <View style={styles.receivedTop}>
+                <AppText variant="bodyMedium">Total received in {moment(month, "YYYY-MM").format("MMMM")}</AppText>
+                <AppText variant="bodyMedium">₹{formatAmount(data.totals.received)}</AppText>
+              </View>
+              <AppText variant="caption" color="tertiary" style={{ fontSize: 12 }}>
+                ₹{formatAmount(data.totals.receivedForMonthBills ?? 0)} paid this month's bills · ₹{formatAmount(data.totals.receivedForOlder ?? 0)} paid older bills and old debt (not counted in "Collected")
+              </AppText>
+            </View>
+          )}
 
           {data.windowOpen && (
             <View style={[styles.note, { backgroundColor: palette.warning.default + "14" }]}>
@@ -180,6 +192,8 @@ const styles = StyleSheet.create({
   strip: { flexDirection: "row", borderBottomWidth: StyleSheet.hairlineWidth },
   stripCell: { flex: 1, alignItems: "center", paddingVertical: spacing[3], gap: 2 },
   stripDivider: { borderLeftWidth: StyleSheet.hairlineWidth },
+  received: { paddingHorizontal: spacing[6], paddingVertical: spacing[3], borderBottomWidth: StyleSheet.hairlineWidth, gap: 2 },
+  receivedTop: { flexDirection: "row", justifyContent: "space-between", gap: spacing[3] },
   note: {
     flexDirection: "row",
     alignItems: "center",

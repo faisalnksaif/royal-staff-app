@@ -1882,7 +1882,17 @@ export interface SalesCollectionSummary {
   incentiveRate: number
   windowClosesOn: string
   windowOpen: boolean
-  totals: { bills: number; customers: number; sales: number; collected: number; incentive: number }
+  totals: {
+    bills: number
+    customers: number
+    sales: number
+    collected: number
+    incentive: number
+    /** Every receipt dated in the month - the month's cash in. Optional until the backend is deployed. */
+    received?: number
+    receivedForMonthBills?: number
+    receivedForOlder?: number
+  }
   staff: SalesCollectionStaffRow[]
 }
 
