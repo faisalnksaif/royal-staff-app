@@ -1,5 +1,6 @@
-import { useState, useMemo, useEffect, useRef } from "react"
-import { View, FlatList, ScrollView, ActivityIndicator, StyleSheet, Pressable, useWindowDimensions, Modal } from "react-native"
+import React, { useState, useMemo, useEffect, useRef } from "react"
+import { View, FlatList, ScrollView, ActivityIndicator, StyleSheet, Pressable, useWindowDimensions, Modal, Platform } from "react-native"
+import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker"
 import { useQuery, useQueries, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Check, X, AlertCircle, Search, XCircle, ChevronLeft, ChevronRight, LayoutGrid, Table, StickyNote } from "lucide-react-native"
 import moment from "moment"
@@ -634,7 +635,7 @@ function SheetView({
 // ─── DailyCheckScreen ─────────────────────────────────────────────────────────
 
 export default function DailyCheckScreen() {
-  const { colors } = useTheme()
+  const { colors, isDark } = useTheme()
   const { isTablet } = useTablet()
   const [search, setSearch] = useState("")
   const [viewMode, setViewMode] = useState<"grid" | "sheet">("sheet")
@@ -645,7 +646,12 @@ export default function DailyCheckScreen() {
   const pendingViolationsRef = useRef<Map<string, string[]>>(new Map())
   const queryClient = useQueryClient()
 
-  const isToday = selectedDate === moment().format("YYYY-MM-DD")
+  const [iosPickerVisible, setIosPickerVisible] = useState(false)
+  const [iosTempDate, setIosTempDate] = useState(new Date())
+  const webDateInputRef = useRef<HTMLInputElement | null>(null)
+
+  const today = moment().format("YYYY-MM-DD")
+  const isToday = selectedDate === today
   const displayDate = moment(selectedDate).format("ddd, D MMM YYYY")
 
   function goToPreviousDay() {
@@ -655,6 +661,25 @@ export default function DailyCheckScreen() {
   function goToNextDay() {
     if (isToday) return
     setSelectedDate((d) => moment(d).add(1, "day").format("YYYY-MM-DD"))
+  }
+
+  function openDatePicker() {
+    const current = moment(selectedDate).toDate()
+    if (Platform.OS === "android") {
+      DateTimePickerAndroid.open({
+        value: current,
+        mode: "date",
+        maximumDate: new Date(),
+        onChange: (event, d) => {
+          if (event.type === "set" && d) setSelectedDate(moment(d).format("YYYY-MM-DD"))
+        },
+      })
+    } else if (Platform.OS === "ios") {
+      setIosTempDate(current)
+      setIosPickerVisible(true)
+    } else if (Platform.OS === "web") {
+      webDateInputRef.current?.showPicker?.()
+    }
   }
 
   const { data: staffData, isLoading: isLoadingStaff } = useQuery({
@@ -919,9 +944,34 @@ export default function DailyCheckScreen() {
           <Pressable onPress={goToPreviousDay} hitSlop={8} style={styles.dateNavBtn}>
             <ChevronLeft size={18} color={colors.text.secondary} strokeWidth={2} />
           </Pressable>
-          <AppText variant="bodyMedium" style={styles.dateNavLabel}>
-            {isToday ? "Today" : displayDate}
-          </AppText>
+          <Pressable onPress={openDatePicker} hitSlop={8} style={styles.dateNavPicker}>
+            <AppText variant="bodyMedium" style={styles.dateNavLabel}>
+              {isToday ? "Today" : displayDate}
+            </AppText>
+            {/* Invisible input over the label so the browser anchors its calendar here */}
+            {Platform.OS === "web" &&
+              React.createElement("input", {
+                ref: webDateInputRef,
+                type: "date",
+                "aria-label": "Select date",
+                value: selectedDate,
+                max: today,
+                onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                  const next = e.target.value
+                  if (next && next <= today) setSelectedDate(next)
+                },
+                style: {
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  width: "100%",
+                  height: "100%",
+                  opacity: 0,
+                  cursor: "pointer",
+                  colorScheme: isDark ? "dark" : "light",
+                },
+              })}
+          </Pressable>
           <Pressable
             onPress={goToNextDay}
             hitSlop={8}
@@ -947,6 +997,36 @@ export default function DailyCheckScreen() {
           </View>
         </View>
       </View>
+
+      {Platform.OS === "ios" && (
+        <Modal
+          transparent
+          visible={iosPickerVisible}
+          animationType="slide"
+          onRequestClose={() => setIosPickerVisible(false)}
+        >
+          <Pressable style={styles.datePickerOverlay} onPress={() => setIosPickerVisible(false)} />
+          <View style={[styles.datePickerSheet, { backgroundColor: colors.background.secondary, borderTopColor: colors.border }]}>
+            <DateTimePicker
+              mode="date"
+              value={iosTempDate}
+              display="inline"
+              maximumDate={new Date()}
+              onChange={(_, d) => { if (d) setIosTempDate(d) }}
+              themeVariant={isDark ? "dark" : "light"}
+              accentColor={colors.accent}
+              style={styles.datePickerCalendar}
+            />
+            <AppButton
+              label="Done"
+              onPress={() => {
+                setSelectedDate(moment(iosTempDate).format("YYYY-MM-DD"))
+                setIosPickerVisible(false)
+              }}
+            />
+          </View>
+        </Modal>
+      )}
 
       {/* Search */}
       <View style={[styles.searchWrap, { borderBottomColor: colors.border }]}>
@@ -1165,7 +1245,19 @@ const styles = StyleSheet.create({
   dateNav: { flexDirection: "row", alignItems: "center", gap: spacing[2] },
   dateNavBtn: { padding: spacing[1] },
   dateNavBtnDisabled: { opacity: 0.35 },
+  dateNavPicker: { position: "relative", paddingVertical: spacing[1] },
   dateNavLabel: { minWidth: 90, textAlign: "center" },
+  datePickerOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)" },
+  datePickerSheet: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopLeftRadius: radii["2xl"],
+    borderTopRightRadius: radii["2xl"],
+    paddingTop: spacing[4],
+    paddingBottom: spacing[10],
+    paddingHorizontal: spacing[5],
+    gap: spacing[4],
+  },
+  datePickerCalendar: { width: "100%", height: 340 },
   searchWrap: {
     paddingHorizontal: spacing[5],
     paddingVertical: spacing[3],

@@ -363,7 +363,7 @@ export default function TodoScreen() {
   const { isTablet } = useTablet()
   const queryClient = useQueryClient()
 
-  const [filter, setFilter] = useState<TodoStatus | "all" | "overdue">("all")
+  const [filter, setFilter] = useState<TodoStatus | "all" | "overdue">("planned")
   const [createOpen, setCreateOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<TodoResponse | null>(null)
   const [completeTarget, setCompleteTarget] = useState<TodoResponse | null>(null)

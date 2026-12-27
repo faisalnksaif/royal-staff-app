@@ -35,7 +35,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Leaves",              href: "/(admin)/team-leaves",       icon: CalendarClock,     matchExact: false, section: "team" },
   { label: "Leave Balances",      href: "/(admin)/leave-balances",    icon: CalendarHeart,     matchExact: false, roles: ["superAdmin", "manager", "hr"], section: "team" },
   { label: "Meetings",            href: "/(admin)/team-meetings",     icon: Presentation,      matchExact: false, roles: ["superAdmin", "manager", "hr"], section: "team" },
-  { label: "Salary",              href: "/(admin)/team-salary",       icon: Wallet,            matchExact: false, roles: ["superAdmin", "manager"], section: "team" },
+  { label: "Salary",              href: "/(admin)/team-salary",       icon: Wallet,            matchExact: false, roles: ["superAdmin", "manager", "hr"], section: "team" },
   { label: "Work Scheduling",     href: "/(admin)/team-work",         icon: BriefcaseBusiness, matchExact: false, roles: ["superAdmin", "manager", "hr"], section: "team" },
 
   { label: "Daily Check",         href: "/(admin)/daily-check",       icon: ClipboardCheck,    matchExact: false, roles: ["superAdmin", "manager", "hr"], section: "scoring" },

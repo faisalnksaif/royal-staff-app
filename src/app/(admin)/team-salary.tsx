@@ -462,12 +462,13 @@ function AddPayLineModal({
 // ─── IncentivesTab ────────────────────────────────────────────────────────────
 
 function IncentiveCard({
-  item, index, onDelete, isDeleting,
+  item, index, onDelete, isDeleting, canManage,
 }: {
   item: SalaryIncentive
   index?: number
   onDelete: () => void
   isDeleting: boolean
+  canManage: boolean
 }) {
   const { colors, isDark } = useTheme()
   const avatarColor = isDark ? colors.accent : palette.primary[700]
@@ -493,9 +494,9 @@ function IncentiveCard({
           +₹{formatAmount(item.amount)}
         </AppText>
       }
-      menuItems={[
-        { label: "Remove", icon: <Trash2 size={16} color={palette.error.default} strokeWidth={2} />, color: palette.error.default, onPress: onDelete },
-      ]}
+      menuItems={canManage
+        ? [{ label: "Remove", icon: <Trash2 size={16} color={palette.error.default} strokeWidth={2} />, color: palette.error.default, onPress: onDelete }]
+        : []}
       metaLines={[
         <View key="detail" style={styles.metaItem}>
           <TrendingUp size={14} color={colors.text.tertiary} strokeWidth={1.5} />
@@ -508,7 +509,7 @@ function IncentiveCard({
   )
 }
 
-function IncentivesTab() {
+function IncentivesTab({ canManage }: { canManage: boolean }) {
   const { colors } = useTheme()
   const queryClient = useQueryClient()
   const [addOpen, setAddOpen] = useState(false)
@@ -543,10 +544,12 @@ function IncentivesTab() {
             ? <ActivityIndicator size="small" color={colors.accent} />
             : <RefreshCw size={18} color={colors.text.tertiary} strokeWidth={1.75} />}
         </Pressable>
-        <Pressable onPress={() => setAddOpen(true)} style={[styles.addBtn, { backgroundColor: colors.accent }]}>
-          <Plus size={16} color="#fff" strokeWidth={2.5} />
-          <AppText variant="caption" style={{ color: "#fff" }}>Add</AppText>
-        </Pressable>
+        {canManage && (
+          <Pressable onPress={() => setAddOpen(true)} style={[styles.addBtn, { backgroundColor: colors.accent }]}>
+            <Plus size={16} color="#fff" strokeWidth={2.5} />
+            <AppText variant="caption" style={{ color: "#fff" }}>Add</AppText>
+          </Pressable>
+        )}
       </View>
 
       <FlatList
@@ -559,6 +562,7 @@ function IncentivesTab() {
               index={index}
               onDelete={() => { setActionId(item.id); deleteMutation.mutate(item.id) }}
               isDeleting={deleteMutation.isPending && actionId === item.id}
+              canManage={canManage}
             />
           </AnimatedListItem>
         )}
@@ -977,6 +981,7 @@ function AdvanceCard({
   onReject,
   isApproving,
   isRejecting,
+  canManage,
 }: {
   item: SalaryAdvance
   index?: number
@@ -984,6 +989,7 @@ function AdvanceCard({
   onReject: () => void
   isApproving: boolean
   isRejecting: boolean
+  canManage: boolean
 }) {
   const { colors, isDark } = useTheme()
   const status = ADVANCE_STATUS_CONFIG[item.status] ?? { label: item.status ?? "Unknown", color: palette.neutral[500] }
@@ -991,7 +997,7 @@ function AdvanceCard({
   const avatarBgColor = isDark ? colors.accentSubtle : palette.primary[100]
   const isBusy = isApproving || isRejecting
 
-  const menuItems: ActionMenuItem[] = item.status === "pending"
+  const menuItems: ActionMenuItem[] = item.status === "pending" && canManage
     ? [
         { label: "Approve", icon: <Check size={16} color={palette.success.default} strokeWidth={2.5} />, color: palette.success.default, onPress: onApprove },
         { label: "Reject", icon: <X size={16} color={palette.error.default} strokeWidth={2} />, color: palette.error.default, onPress: onReject },
@@ -1037,7 +1043,7 @@ function AdvanceCard({
 
 // ─── StructuresTab ────────────────────────────────────────────────────────────
 
-function StructuresTab({ canApprove }: { canApprove: boolean }) {
+function StructuresTab({ canApprove, canManage }: { canApprove: boolean; canManage: boolean }) {
   const { colors } = useTheme()
   const queryClient = useQueryClient()
   const [proposeOpen, setProposeOpen] = useState(false)
@@ -1092,10 +1098,12 @@ function StructuresTab({ canApprove }: { canApprove: boolean }) {
             : <RefreshCw size={18} color={colors.text.tertiary} strokeWidth={1.75} />
           }
         </Pressable>
-        <Pressable onPress={() => setProposeOpen(true)} style={[styles.addBtn, { backgroundColor: colors.accent }]}>
-          <Plus size={16} color="#fff" strokeWidth={2.5} />
-          <AppText variant="caption" style={{ color: "#fff" }}>Propose</AppText>
-        </Pressable>
+        {canManage && (
+          <Pressable onPress={() => setProposeOpen(true)} style={[styles.addBtn, { backgroundColor: colors.accent }]}>
+            <Plus size={16} color="#fff" strokeWidth={2.5} />
+            <AppText variant="caption" style={{ color: "#fff" }}>Propose</AppText>
+          </Pressable>
+        )}
       </View>
 
       <FlatList
@@ -1149,7 +1157,7 @@ function StructuresTab({ canApprove }: { canApprove: boolean }) {
 
 // ─── AdvancesTab ──────────────────────────────────────────────────────────────
 
-function AdvancesTab() {
+function AdvancesTab({ canManage }: { canManage: boolean }) {
   const { colors } = useTheme()
   const queryClient = useQueryClient()
   const [rejectTarget, setRejectTarget] = useState<string | null>(null)
@@ -1217,6 +1225,7 @@ function AdvancesTab() {
               onReject={() => { setActionId(item.id); setRejectTarget(item.id) }}
               isApproving={approveMutation.isPending && actionId === item.id}
               isRejecting={rejectMutation.isPending && actionId === item.id}
+              canManage={canManage}
             />
           </AnimatedListItem>
         )}
@@ -1721,11 +1730,13 @@ function PayrollMonthOverview({
   payslips,
   missedCheckouts,
   onGenerate,
+  canManage,
 }: {
   period: moment.Moment
   payslips: Payslip[]
   missedCheckouts?: MissedCheckoutsResult
   onGenerate: () => void
+  canManage: boolean
 }) {
   const { colors } = useTheme()
   const partialCount = payslips.filter((p) => p.isPartial).length
@@ -1741,9 +1752,11 @@ function PayrollMonthOverview({
           No payroll for {period.format("MMMM YYYY")} yet
         </AppText>
         <AppText variant="caption" color="tertiary" style={{ textAlign: "center", marginTop: spacing[1] }}>
-          Generate payslips for every staff member with an active salary structure.
+          {canManage
+            ? "Generate payslips for every staff member with an active salary structure."
+            : "Payslips appear here once a manager generates them."}
         </AppText>
-        <AppButton label="Generate payroll" onPress={onGenerate} style={{ marginTop: spacing[4] }} />
+        {canManage && <AppButton label="Generate payroll" onPress={onGenerate} style={{ marginTop: spacing[4] }} />}
       </View>
     )
   }
@@ -1805,7 +1818,7 @@ function PayrollMonthOverview({
   )
 }
 
-function PayslipDetail({ item, missedDates = [], onBack }: { item: Payslip; missedDates?: string[]; onBack: () => void }) {
+function PayslipDetail({ item, missedDates = [], onBack, canManage }: { item: Payslip; missedDates?: string[]; onBack: () => void; canManage: boolean }) {
   const { colors } = useTheme()
   const queryClient = useQueryClient()
   const openMonthlyAttendance = useOpenMonthlyAttendance()
@@ -1901,26 +1914,30 @@ function PayslipDetail({ item, missedDates = [], onBack }: { item: Payslip; miss
           <View style={[styles.previewNotice, { backgroundColor: palette.warning.default + "18" }]}>
             <Clock size={14} color={palette.warning.default} strokeWidth={1.75} />
             <AppText variant="caption" style={{ color: palette.warning.default, flex: 1 }}>
-              {item.isPartial
+              {!canManage
+                ? `Draft - not approved yet, figures can still change.${item.isPartial ? ` Covers only up to ${moment(item.periodEnd, "YYYY-MM-DD").format("D MMM")}.` : ""}`
+                : item.isPartial
                 ? `Draft - covers only up to ${moment(item.periodEnd, "YYYY-MM-DD").format("D MMM")}. Regenerate after the month ends to approve it.`
                 : "Draft - review the breakdown, then approve to lock this month. Regenerate first if anything changed."}
             </AppText>
           </View>
-          <View style={styles.modalActions}>
-            <AppButton
-              label={regenerateMutation.isPending ? "Regenerating…" : "Regenerate"}
-              variant="ghost"
-              onPress={() => regenerateMutation.mutate()}
-              disabled={regenerateMutation.isPending || approveMutation.isPending}
-            />
-            {!item.isPartial && missedDates.length === 0 && (
+          {canManage && (
+            <View style={styles.modalActions}>
               <AppButton
-                label="Approve"
-                onPress={() => setConfirmOpen(true)}
+                label={regenerateMutation.isPending ? "Regenerating…" : "Regenerate"}
+                variant="ghost"
+                onPress={() => regenerateMutation.mutate()}
                 disabled={regenerateMutation.isPending || approveMutation.isPending}
               />
-            )}
-          </View>
+              {!item.isPartial && missedDates.length === 0 && (
+                <AppButton
+                  label="Approve"
+                  onPress={() => setConfirmOpen(true)}
+                  disabled={regenerateMutation.isPending || approveMutation.isPending}
+                />
+              )}
+            </View>
+          )}
           {actionError ? (
             <AppText variant="caption" style={{ color: palette.error.default }}>{actionError}</AppText>
           ) : null}
@@ -2063,7 +2080,7 @@ function GenerateResultCard({ result, onDismiss }: { result: GenerateAllPayrollR
   )
 }
 
-function PayrollTab() {
+function PayrollTab({ canManage }: { canManage: boolean }) {
   const { colors } = useTheme()
   const { isTablet } = useTablet()
   const queryClient = useQueryClient()
@@ -2188,15 +2205,17 @@ function PayrollTab() {
           <AppText variant="caption" color="secondary">Download</AppText>
         </Pressable>
       )}
-      <Pressable onPress={() => setGenerateOpen(true)} style={[styles.addBtn, { backgroundColor: colors.accent, marginLeft: 0 }]}>
-        <Wallet size={16} color="#fff" strokeWidth={2.5} />
-        <AppText variant="caption" style={{ color: "#fff" }}>Generate</AppText>
-      </Pressable>
+      {canManage && (
+        <Pressable onPress={() => setGenerateOpen(true)} style={[styles.addBtn, { backgroundColor: colors.accent, marginLeft: 0 }]}>
+          <Wallet size={16} color="#fff" strokeWidth={2.5} />
+          <AppText variant="caption" style={{ color: "#fff" }}>Generate</AppText>
+        </Pressable>
+      )}
     </View>
   )
 
   const body = selected ? (
-    <PayslipDetail item={selected} missedDates={missedByStaff.get(selected.staffId)} onBack={() => setSelectedId(null)} />
+    <PayslipDetail item={selected} missedDates={missedByStaff.get(selected.staffId)} onBack={() => setSelectedId(null)} canManage={canManage} />
   ) : payslipsQuery.isLoading ? (
     <ActivityIndicator size="large" color={colors.accent} style={styles.center} />
   ) : payslipsQuery.isError ? (
@@ -2207,7 +2226,7 @@ function PayrollTab() {
   ) : (
     <View style={{ gap: spacing[4] }}>
       {lastResult && <GenerateResultCard result={lastResult} onDismiss={() => setLastResult(null)} />}
-      <PayrollMonthOverview period={period} payslips={payslips} missedCheckouts={missedQuery.data?.data} onGenerate={() => setGenerateOpen(true)} />
+      <PayrollMonthOverview period={period} payslips={payslips} missedCheckouts={missedQuery.data?.data} onGenerate={() => setGenerateOpen(true)} canManage={canManage} />
       {!isTablet && payslips.length > 0 && (
         <View>
           <AppText variant="bodyMedium" style={{ marginBottom: spacing[2] }}>Payslips</AppText>
@@ -2244,13 +2263,13 @@ function PayrollTab() {
 export default function SalaryScreen() {
   const { colors } = useTheme()
   const { isTablet } = useTablet()
-  const { isSuperAdmin, isManager } = useRole()
+  const { isSuperAdmin, isAdmin, isHR } = useRole()
   const router = useRouter()
   const [view, setView] = useState<SalaryView>("structures")
 
-  // Salary is superAdmin/manager only - HR is bounced out even if they reach
-  // this route directly, since hiding the nav entry alone wouldn't stop them.
-  const canViewSalary = isSuperAdmin || isManager
+  // HR sees every tab but view-only: isAdmin (superAdmin/manager) gates the
+  // actions, matching SALARY_VIEWERS vs SALARY_ADMINS on the backend.
+  const canViewSalary = isAdmin || isHR
 
   useEffect(() => {
     if (!canViewSalary) router.replace("/(admin)")
@@ -2298,11 +2317,11 @@ export default function SalaryScreen() {
         })}
       </View>
 
-      {view === "structures" && <StructuresTab canApprove={isSuperAdmin} />}
-      {view === "incentives" && <IncentivesTab />}
+      {view === "structures" && <StructuresTab canApprove={isSuperAdmin} canManage={isAdmin} />}
+      {view === "incentives" && <IncentivesTab canManage={isAdmin} />}
       {view === "penalties" && <PenaltiesTab canImpose={isSuperAdmin} />}
-      {view === "advances" && <AdvancesTab />}
-      {view === "payroll" && <PayrollTab />}
+      {view === "advances" && <AdvancesTab canManage={isAdmin} />}
+      {view === "payroll" && <PayrollTab canManage={isAdmin} />}
       {view === "preview" && <PayrollPreviewTab />}
     </View>
   )
