@@ -1,5 +1,5 @@
 import api from "./apiClient"
-import type { LeaveRequest, LeaveStatsOverview, LeaveBalance, LeaveStatus, RequestableLeaveType, HalfDaySession } from "../types"
+import type { LeaveRequest, LeaveStatsOverview, LeaveBalance, PaidLeaveBalances, LeaveStatus, RequestableLeaveType, HalfDaySession } from "../types"
 
 async function getLeaves(status?: LeaveStatus): Promise<{ success: boolean; data: { count: number; leaves: LeaveRequest[] } }> {
   const qs = status ? `?status=${status}` : ""
@@ -75,6 +75,16 @@ async function getLeaveBalance(staffId: number): Promise<{ success: boolean; dat
   return data as { success: boolean; data: LeaveBalance }
 }
 
+async function getAllPaidLeaveBalances(): Promise<PaidLeaveBalances> {
+  const { data } = await api.http.request({
+    path: "/leaves/balances",
+    method: "GET",
+    secure: true,
+    format: "json",
+  })
+  return (data as { success: boolean; data: PaidLeaveBalances }).data
+}
+
 interface RequestLeavePayload {
   startDate: string
   endDate: string
@@ -138,4 +148,4 @@ async function setLeaveExemption(leaveId: string, exempted: boolean, reason?: st
   return data as { success: boolean; data: { id: string; isExempted: boolean; exemptedBy: string; exemptedAt: string; exemptionReason: string } }
 }
 
-export const leaveService = { getLeaves, getMyLeaves, approveLeave, rejectLeave, cancelLeave, delegateLeave, getLeaveStats, getLeaveBalance, requestLeave, deleteLeave, deleteHalfDayLeave, setLeaveExemption }
+export const leaveService = { getLeaves, getMyLeaves, approveLeave, rejectLeave, cancelLeave, delegateLeave, getLeaveStats, getLeaveBalance, getAllPaidLeaveBalances, requestLeave, deleteLeave, deleteHalfDayLeave, setLeaveExemption }

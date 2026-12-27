@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react"
 import { View, Pressable, ScrollView, StyleSheet, Platform, StatusBar, Modal, Animated, TouchableWithoutFeedback } from "react-native"
 import { Stack, useRouter, usePathname } from "expo-router"
-import { MessageCircleMore, CalendarCheck, CalendarClock, CalendarOff, CalendarRange, ClipboardCheck, Trophy, Award, Users, Settings, Settings2, LogOut, UsersRound, Bell, ChevronLeft, ChevronRight, IdCard, Radar, ListChecks, BriefcaseBusiness, MessageSquareQuote, Presentation, ThumbsUp, Star, Wallet, HandCoins } from "lucide-react-native"
+import { MessageCircleMore, CalendarCheck, CalendarClock, CalendarHeart, CalendarOff, CalendarRange, ClipboardCheck, Trophy, Award, Users, Settings, Settings2, LogOut, UsersRound, Bell, ChevronLeft, ChevronRight, IdCard, Radar, ListChecks, BriefcaseBusiness, MessageSquareQuote, Presentation, ThumbsUp, Star, Wallet, HandCoins } from "lucide-react-native"
 import { AdminDrawerContext } from "../../contexts/adminDrawer"
 import { useQuery } from "@tanstack/react-query"
 import AppText from "../../components/ui/AppText"
@@ -33,6 +33,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Attendance",          href: "/(admin)/attendance",        icon: CalendarCheck,     matchExact: false, section: "team" },
   { label: "Monthly Attendance",  href: "/(admin)/attendance-monthly", icon: CalendarRange,    matchExact: false, section: "team" },
   { label: "Leaves",              href: "/(admin)/team-leaves",       icon: CalendarClock,     matchExact: false, section: "team" },
+  { label: "Leave Balances",      href: "/(admin)/leave-balances",    icon: CalendarHeart,     matchExact: false, roles: ["superAdmin", "manager", "hr"], section: "team" },
   { label: "Meetings",            href: "/(admin)/team-meetings",     icon: Presentation,      matchExact: false, roles: ["superAdmin", "manager", "hr"], section: "team" },
   { label: "Salary",              href: "/(admin)/team-salary",       icon: Wallet,            matchExact: false, roles: ["superAdmin", "manager"], section: "team" },
   { label: "Work Scheduling",     href: "/(admin)/team-work",         icon: BriefcaseBusiness, matchExact: false, roles: ["superAdmin", "manager", "hr"], section: "team" },

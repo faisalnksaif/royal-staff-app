@@ -897,6 +897,23 @@ export interface LeaveBalance {
   }
 }
 
+/** One staff member's paid leave as of today (all figures in days). */
+export interface StaffPaidLeaveBalance {
+  staffId: number
+  name: string
+  balance: number
+  carriedForward: number
+  accruedThisMonth: number
+  usedThisMonth: number
+  accruedThisYear: number
+  usedThisYear: number
+}
+
+export interface PaidLeaveBalances {
+  asOf: string // YYYY-MM-DD
+  staff: StaffPaidLeaveBalance[]
+}
+
 export type MeetingAttendanceStatus = "present" | "absent" | "excused"
 
 export interface Meeting {
