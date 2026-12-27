@@ -19,6 +19,7 @@ import AnimatedListItem from "../../components/shared/AnimatedListItem"
 import DatePickerField from "../../components/shared/DatePickerField"
 import CancelLeaveModal from "../../components/leaves/CancelLeaveModal"
 import Popup from "../../components/shared/Popup"
+import StatusFilterTile from "../../components/shared/StatusFilterTile"
 import ListRow, { ListRowPill } from "../../components/shared/ListRow"
 import FollowUpTimeline, { TimelineEvent } from "../../components/shared/FollowUpTimeline"
 import type { ActionMenuItem } from "../../components/shared/ActionMenu"
@@ -69,37 +70,45 @@ const FILTERS: Array<{ label: string; value: LeaveStatus | "all" }> = [
 
 // ─── StatsBar ─────────────────────────────────────────────────────────────────
 
-function StatsBar({ isLoading, pending, approved, rejected, currentMonth }: {
+type TeamLeaveFilter = "pending" | "approved" | "rejected" | "thisMonth"
+
+const TEAM_FILTERS: Array<{ value: TeamLeaveFilter; label: string; emptyMessage: string }> = [
+  { value: "pending",   label: "Pending",    emptyMessage: "No pending requests" },
+  { value: "approved",  label: "Approved",   emptyMessage: "No approved requests" },
+  { value: "rejected",  label: "Rejected",   emptyMessage: "No rejected requests" },
+  { value: "thisMonth", label: "This Month", emptyMessage: "No requests made this month" },
+]
+
+/** "This month" means requested this month (IST), whatever the leave dates or status. */
+function matchesTeamFilter(leave: LeaveRequest, filter: TeamLeaveFilter): boolean {
+  if (filter !== "thisMonth") return leave.status === filter
+  return moment(leave.createdAt).isSameOrAfter(moment().utcOffset(330).startOf("month"))
+}
+
+/** Counts for the list below; tapping one filters to it, tapping again clears. */
+function StatsBar({ isLoading, leaves, active, onToggle }: {
   isLoading: boolean
-  pending: number
-  approved: number
-  rejected: number
-  currentMonth: number
+  leaves: LeaveRequest[]
+  active: TeamLeaveFilter | null
+  onToggle: (filter: TeamLeaveFilter) => void
 }) {
   const { colors } = useTheme()
-
-  const items = [
-    { label: "Pending",       count: pending,      color: palette.warning.default },
-    { label: "Approved",      count: approved,     color: palette.success.default },
-    { label: "Rejected",      count: rejected,     color: palette.error.default },
-    { label: "This Month",    count: currentMonth, color: colors.accent },
-  ]
 
   return (
     <View style={[styles.statsBar, { borderBottomColor: colors.border }]}>
       {isLoading ? (
         <ActivityIndicator color={colors.accent} />
       ) : (
-        items.map((item, i, arr) => (
-          <View key={item.label} style={styles.statsRow}>
-            <View style={styles.statsItem}>
-              <AppText variant="heading3" style={{ color: item.color }}>{item.count}</AppText>
-              <AppText variant="caption" color="tertiary">{item.label}</AppText>
-            </View>
-            {i < arr.length - 1 && (
-              <View style={[styles.statsDivider, { backgroundColor: colors.border }]} />
-            )}
-          </View>
+        TEAM_FILTERS.map((f) => (
+          <StatusFilterTile
+            key={f.value}
+            label={f.label}
+            count={leaves.filter((l) => matchesTeamFilter(l, f.value)).length}
+            color={f.value === "thisMonth" ? (colors.accent as string) : STATUS_CONFIG[f.value].color}
+            active={active === f.value}
+            dimmed={active != null && active !== f.value}
+            onPress={() => onToggle(f.value)}
+          />
         ))
       )}
     </View>
@@ -894,7 +903,6 @@ function MyLeavesTab() {
       queryClient.invalidateQueries({ queryKey: ["my-leaves"] })
       queryClient.invalidateQueries({ queryKey: ["leave-balance"] })
       queryClient.invalidateQueries({ queryKey: ["leaves"] })
-      queryClient.invalidateQueries({ queryKey: ["leave-stats"] })
       Toast.show({ type: "success", text1: "Leave cancelled" })
       setCancelTarget(null)
     },
@@ -976,7 +984,7 @@ function TeamLeavesTab({ delegatedOnly }: { delegatedOnly?: boolean }) {
   const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
   const isHr = user?.role === "hr"
-  const [filter, setFilter] = useState<LeaveStatus | "all">("all")
+  const [filter, setFilter] = useState<TeamLeaveFilter | null>(null)
   const [rejectTarget, setRejectTarget] = useState<string | null>(null)
   const [cancelTarget, setCancelTarget] = useState<LeaveRequest | null>(null)
   const [delegateTarget, setDelegateTarget] = useState<string | null>(null)
@@ -985,20 +993,14 @@ function TeamLeavesTab({ delegatedOnly }: { delegatedOnly?: boolean }) {
   const canDeleteHalfDay = user?.role === "hr" || user?.role === "superAdmin"
 
   const { data: leavesData, isLoading: leavesLoading, refetch, isRefetching } = useQuery({
-    queryKey: ["leaves", filter],
-    queryFn: () => leaveService.getLeaves(filter === "all" ? undefined : filter),
-  })
-
-  const { data: statsData, isLoading: statsLoading } = useQuery({
-    queryKey: ["leave-stats"],
-    queryFn: () => leaveService.getLeaveStats(),
+    queryKey: ["leaves"],
+    queryFn: () => leaveService.getLeaves(),
   })
 
   const approveMutation = useMutation({
     mutationFn: (id: string) => leaveService.approveLeave(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["leaves"] })
-      queryClient.invalidateQueries({ queryKey: ["leave-stats"] })
       setActionId(null)
     },
     onError: (e) => {
@@ -1012,7 +1014,6 @@ function TeamLeavesTab({ delegatedOnly }: { delegatedOnly?: boolean }) {
       leaveService.rejectLeave(id, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["leaves"] })
-      queryClient.invalidateQueries({ queryKey: ["leave-stats"] })
       setRejectTarget(null)
       setActionId(null)
     },
@@ -1027,7 +1028,6 @@ function TeamLeavesTab({ delegatedOnly }: { delegatedOnly?: boolean }) {
       leaveService.cancelLeave(id, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["leaves"] })
-      queryClient.invalidateQueries({ queryKey: ["leave-stats"] })
       Toast.show({ type: "success", text1: "Leave cancelled" })
       setCancelTarget(null)
       setActionId(null)
@@ -1068,7 +1068,6 @@ function TeamLeavesTab({ delegatedOnly }: { delegatedOnly?: boolean }) {
       leaveService.deleteHalfDayLeave(id, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["leaves"] })
-      queryClient.invalidateQueries({ queryKey: ["leave-stats"] })
       Toast.show({ type: "success", text1: "Half-day leave deleted" })
       setDeleteHalfDayTarget(null)
       setActionId(null)
@@ -1079,11 +1078,11 @@ function TeamLeavesTab({ delegatedOnly }: { delegatedOnly?: boolean }) {
     },
   })
 
-  const stats = statsData?.data
   const allLeaves = leavesData?.data?.leaves ?? []
-  const leaves = delegatedOnly
+  const scopedLeaves = delegatedOnly
     ? allLeaves.filter((l) => l.delegatedTo != null && l.delegatedTo === user?.user_id)
     : allLeaves
+  const leaves = filter ? scopedLeaves.filter((l) => matchesTeamFilter(l, filter)) : scopedLeaves
 
   return (
     <View style={{ flex: 1 }}>
@@ -1104,17 +1103,13 @@ function TeamLeavesTab({ delegatedOnly }: { delegatedOnly?: boolean }) {
         </Pressable>
       </View>
 
-      {/* Stats */}
+      {/* Counts, which double as the filter */}
       <StatsBar
-        isLoading={statsLoading}
-        pending={stats?.byStatus.pending ?? 0}
-        approved={stats?.byStatus.approved ?? 0}
-        rejected={stats?.byStatus.rejected ?? 0}
-        currentMonth={stats?.currentMonth ?? 0}
+        isLoading={leavesLoading}
+        leaves={scopedLeaves}
+        active={filter}
+        onToggle={(f) => setFilter((current) => (current === f ? null : f))}
       />
-
-      {/* Filter tabs */}
-      <FilterTabs active={filter} onChange={setFilter} />
 
       {/* List */}
       <FlatList
@@ -1166,7 +1161,9 @@ function TeamLeavesTab({ delegatedOnly }: { delegatedOnly?: boolean }) {
           ) : (
             <View style={styles.center}>
               <AppText color="tertiary">
-                {delegatedOnly ? "No requests delegated to you" : "No leave requests found"}
+                {filter
+                  ? TEAM_FILTERS.find((f) => f.value === filter)!.emptyMessage
+                  : delegatedOnly ? "No requests delegated to you" : "No leave requests found"}
               </AppText>
             </View>
           )
@@ -1375,9 +1372,6 @@ const styles = StyleSheet.create({
     minHeight: 64,
     alignItems: "center",
   },
-  statsRow: { flexDirection: "row", alignItems: "center" },
-  statsItem: { alignItems: "center", gap: spacing[1], paddingHorizontal: spacing[3] },
-  statsDivider: { width: StyleSheet.hairlineWidth, height: 32 },
 
   filterRow: {
     flexDirection: "row",

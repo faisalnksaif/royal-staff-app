@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from "react"
+import { useState, useMemo, useCallback, useEffect } from "react"
 import { View, FlatList, StyleSheet, Pressable, Modal, TextInput, ScrollView } from "react-native"
 import { useLocalSearchParams } from "expo-router"
 import { useQueryClient } from "@tanstack/react-query"
@@ -11,6 +11,7 @@ import AnimatedListItem from "../../components/shared/AnimatedListItem"
 import AttendanceListSkeleton from "../../components/shared/AttendanceListSkeleton"
 import Collapsible from "../../components/shared/Collapsible"
 import Popup from "../../components/shared/Popup"
+import StatusFilterTile from "../../components/shared/StatusFilterTile"
 import AppText from "../../components/ui/AppText"
 import AppCard from "../../components/ui/AppCard"
 import AppButton from "../../components/ui/AppButton"
@@ -25,6 +26,8 @@ import { spacing, radii, colors as palette } from "../../constants/theme"
 import { useStaff, useCurrentStaff } from "../../hooks/useStaff"
 import { useRole } from "../../hooks/useRole"
 import { useMonthlyAttendance } from "../../hooks/useMonthlyAttendance"
+import useAuthStore from "../../stores/useAuthStore"
+import useLastVisitedStaffStore from "../../stores/useLastVisitedStaffStore"
 import { attendanceService } from "../../services/attendanceService"
 import { statusColor, formatWorkHours, computeSessionGaps } from "../../components/attendance/helpers"
 import { sharedStyles } from "../../components/attendance/styles"
@@ -96,8 +99,17 @@ function SummaryTile({ label, value, color }: { label: string; value: string; co
   )
 }
 
-function MonthSummary({ summary, lateUsed, lateGrace }: { summary: MonthlyAttendanceSummary; lateUsed: number | null; lateGrace: number }) {
+function MonthSummary({
+  summary, lateUsed, lateGrace, activeFilter, onToggleFilter,
+}: {
+  summary: MonthlyAttendanceSummary
+  lateUsed: number | null
+  lateGrace: number
+  activeFilter: DayFilter | null
+  onToggleFilter: (filter: DayFilter) => void
+}) {
   const { colors } = useTheme()
+  const statusFilterOn = activeFilter != null && activeFilter !== "pendingOvertime" && activeFilter !== "missedCheckout"
   const flags: { key: string; label: string; color: string }[] = []
   // Three-day lateness rule: past the grace, every late day is a half-day.
   if (lateUsed != null && lateUsed > 0)
@@ -122,11 +134,11 @@ function MonthSummary({ summary, lateUsed, lateGrace }: { summary: MonthlyAttend
   return (
     <AppCard elevation="sm" style={{ marginBottom: spacing[3] }}>
       <View style={styles.summaryRow}>
-        <SummaryTile label="Present" value={String(summary.presentDays)} color={palette.success.default} />
-        <SummaryTile label="Late" value={String(summary.lateDays)} color={palette.warning.default} />
-        <SummaryTile label="Half-day" value={String(summary.halfDayDays)} color={palette.info.default} />
-        <SummaryTile label="Absent" value={String(summary.absentDays)} color={palette.error.default} />
-        <SummaryTile label="Leave" value={String(summary.onLeaveDays)} color={palette.neutral[500]} />
+        <StatusFilterTile label="Present" count={summary.presentDays} color={palette.success.default} active={activeFilter === "present"} dimmed={statusFilterOn && activeFilter !== "present"} onPress={() => onToggleFilter("present")} />
+        <StatusFilterTile label="Late" count={summary.lateDays} color={palette.warning.default} active={activeFilter === "late"} dimmed={statusFilterOn && activeFilter !== "late"} onPress={() => onToggleFilter("late")} />
+        <StatusFilterTile label="Half-day" count={summary.halfDayDays} color={palette.info.default} active={activeFilter === "halfDay"} dimmed={statusFilterOn && activeFilter !== "halfDay"} onPress={() => onToggleFilter("halfDay")} />
+        <StatusFilterTile label="Absent" count={summary.absentDays} color={palette.error.default} active={activeFilter === "absent"} dimmed={statusFilterOn && activeFilter !== "absent"} onPress={() => onToggleFilter("absent")} />
+        <StatusFilterTile label="Leave" count={summary.onLeaveDays} color={palette.neutral[500]} active={activeFilter === "leave"} dimmed={statusFilterOn && activeFilter !== "leave"} onPress={() => onToggleFilter("leave")} />
       </View>
       <View style={[styles.summaryDivider, { backgroundColor: colors.border as string }]} />
       <View style={styles.summaryRow}>
@@ -149,6 +161,29 @@ function MonthSummary({ summary, lateUsed, lateGrace }: { summary: MonthlyAttend
 }
 
 // ─── day row ────────────────────────────────────────────────────────────────
+
+/** Small toggle button in a day row: accent while available, neutral once applied ("… · undo"). */
+function DayActionButton({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  const { colors } = useTheme()
+  const tint = (active ? colors.text.secondary : colors.accent) as string
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={{ top: 2, bottom: 2, left: 6, right: 6 }}
+      accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.dayAction,
+        {
+          borderColor: active ? (colors.border as string) : tint,
+          backgroundColor: active ? colors.background.secondary : tint + "1a",
+          opacity: pressed ? 0.6 : 1,
+        },
+      ]}
+    >
+      <AppText variant="caption" style={{ color: tint, fontSize: 11 }} numberOfLines={1}>{label}</AppText>
+    </Pressable>
+  )
+}
 
 function DayRow({
   day, record, canEdit, onEdit, canDecideOvertime, onApproveOvertime, onRejectOvertime, onToggleBreakWaiver,
@@ -277,25 +312,25 @@ function DayRow({
           )}
           <EditedFlag record={record} small />
           {day.breakExcessMinutes > 0 && !day.isOffDay && canDecideOvertime && (
-            <Pressable onPress={() => onToggleBreakWaiver(day)} hitSlop={6}>
-              <AppText variant="caption" style={{ color: colors.accent, fontSize: 10 }}>
-                {day.breakExcessWaived ? "Waived · undo" : "Waive"}
-              </AppText>
-            </Pressable>
+            <DayActionButton
+              label={day.breakExcessWaived ? "Waived · undo" : "Waive"}
+              active={!!day.breakExcessWaived}
+              onPress={() => onToggleBreakWaiver(day)}
+            />
           )}
           {canExempt && (
-            <Pressable onPress={() => onToggleLateExemption(day)} hitSlop={6}>
-              <AppText variant="caption" style={{ color: colors.accent, fontSize: 10 }}>
-                {day.lateExempt ? "Late exempt · undo" : "Exempt late"}
-              </AppText>
-            </Pressable>
+            <DayActionButton
+              label={day.lateExempt ? "Late exempt · undo" : "Exempt late"}
+              active={!!day.lateExempt}
+              onPress={() => onToggleLateExemption(day)}
+            />
           )}
           {canPermit && (
-            <Pressable onPress={() => onToggleLatePermission(day)} hitSlop={6}>
-              <AppText variant="caption" style={{ color: colors.accent, fontSize: 10 }}>
-                {day.latePermission ? "Permitted · undo" : "Permit late"}
-              </AppText>
-            </Pressable>
+            <DayActionButton
+              label={day.latePermission ? "Permitted · undo" : "Permit late"}
+              active={!!day.latePermission}
+              onPress={() => onToggleLatePermission(day)}
+            />
           )}
         </View>
 
@@ -424,6 +459,7 @@ function StaffPicker({
               placeholderTextColor={colors.text.tertiary as string}
               value={q}
               onChangeText={setQ}
+              autoFocus
             />
           </View>
           <ScrollView style={{ maxHeight: 340 }}>
@@ -456,7 +492,27 @@ function StaffPicker({
 
 // ─── filters ────────────────────────────────────────────────────────────────
 
-type DayFilter = "pendingOvertime" | "missedCheckout"
+type DayFilter = "pendingOvertime" | "missedCheckout" | "present" | "late" | "halfDay" | "absent" | "leave"
+
+const EMPTY_FILTER_MESSAGE: Record<DayFilter, string> = {
+  pendingOvertime: "No overtime awaiting approval this month.",
+  missedCheckout: "No missed checkouts this month.",
+  present: "No present days this month.",
+  late: "No late days this month.",
+  halfDay: "No half-days this month.",
+  absent: "No absent days this month.",
+  leave: "No leave days this month.",
+}
+
+function isDayFilter(value: string | undefined): value is DayFilter {
+  return value != null && Object.keys(EMPTY_FILTER_MESSAGE).includes(value)
+}
+
+/** Buckets a day exactly as the backend's monthly summary counts it, so a filtered list matches its tile. */
+function matchesStatusFilter(day: MonthlyAttendanceDay, filter: DayFilter): boolean {
+  if (day.isOnLeave) return filter === "leave"
+  return day.status === (filter === "halfDay" ? "half-day" : filter)
+}
 
 /**
  * A previous day someone didn't check out of: either the stale-session job
@@ -535,18 +591,29 @@ export default function MonthlyAttendanceScreen() {
   )
   const [editMode, setEditMode] = useState(false)
   const [dayFilter, setDayFilter] = useState<DayFilter | null>(
-    params.filter === "pendingOvertime" || params.filter === "missedCheckout" ? params.filter : null,
+    isDayFilter(params.filter) ? params.filter : null,
   )
   const [editTarget, setEditTarget] = useState<MonthlyAttendanceDay | null>(null)
   const [otApprovalTarget, setOtApprovalTarget] = useState<MonthlyAttendanceDay | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
-  // Default to the first eligible staff member so the page isn't empty on open.
+  // Default to the staff member this user last viewed, or the first eligible
+  // one (first visit, or that person has since left) so the page isn't empty.
+  const authUserId = useAuthStore((s) => s.user?.user_id)
+  const storedStaffId = useLastVisitedStaffStore((s) => (authUserId != null ? s.byUser[authUserId] : undefined))
+  const setLastVisited = useLastVisitedStaffStore((s) => s.setLastVisited)
+  const lastVisitedId = eligibleStaff.find((s) => s.id === storedStaffId)?.id ?? null
   const linkedStaffId = params.userId != null
     ? eligibleStaff.find((s) => s.user_id === Number(params.userId))?.id ?? null
     : null
-  const activeStaffId = selectedStaffId ?? linkedStaffId ?? eligibleStaff[0]?.id ?? null
+  const activeStaffId = selectedStaffId ?? linkedStaffId ?? lastVisitedId ?? eligibleStaff[0]?.id ?? null
   const activeStaff = eligibleStaff.find((s) => s.id === activeStaffId) ?? null
+
+  // Remember staff that were picked or linked to, not the fallback default.
+  const visitedStaffId = selectedStaffId ?? linkedStaffId
+  useEffect(() => {
+    if (authUserId != null && visitedStaffId != null) setLastVisited(authUserId, visitedStaffId)
+  }, [authUserId, visitedStaffId, setLastVisited])
 
   const { data, isLoading, isError, refetch, isRefetching } = useMonthlyAttendance(activeStaffId, month)
   const monthly = data?.data
@@ -567,7 +634,9 @@ export default function MonthlyAttendanceScreen() {
   const visibleDays =
     dayFilter === "pendingOvertime" ? pendingOtDays
     : dayFilter === "missedCheckout" ? missedCheckoutDays
+    : dayFilter ? (monthly?.days ?? []).filter((d) => matchesStatusFilter(d, dayFilter))
     : monthly?.days ?? []
+  const toggleDayFilter = (filter: DayFilter) => setDayFilter((f) => (f === filter ? null : filter))
 
   // Reaching this screen at all already requires superAdmin/manager/hr (the
   // (admin) layout redirects anyone else, and the API re-checks), so the only
@@ -723,7 +792,7 @@ export default function MonthlyAttendanceScreen() {
           icon={Clock}
           tone={palette.warning.default}
           active={dayFilter === "pendingOvertime"}
-          onPress={() => setDayFilter((f) => (f === "pendingOvertime" ? null : "pendingOvertime"))}
+          onPress={() => toggleDayFilter("pendingOvertime")}
         />
         <FilterChip
           label="Missed checkout"
@@ -731,7 +800,7 @@ export default function MonthlyAttendanceScreen() {
           icon={LogOut}
           tone={palette.error.default}
           active={dayFilter === "missedCheckout"}
-          onPress={() => setDayFilter((f) => (f === "missedCheckout" ? null : "missedCheckout"))}
+          onPress={() => toggleDayFilter("missedCheckout")}
         />
       </View>
 
@@ -767,18 +836,22 @@ export default function MonthlyAttendanceScreen() {
               />
             </AnimatedListItem>
           )}
-          ListHeaderComponent={monthly ? <MonthSummary summary={monthly.summary} lateUsed={lateUsed} lateGrace={lateGrace} /> : null}
+          ListHeaderComponent={monthly ? (
+            <MonthSummary
+              summary={monthly.summary}
+              lateUsed={lateUsed}
+              lateGrace={lateGrace}
+              activeFilter={dayFilter}
+              onToggleFilter={toggleDayFilter}
+            />
+          ) : null}
           contentContainerStyle={styles.listContent}
           refreshing={isRefetching}
           onRefresh={refetch}
           ListEmptyComponent={
             <View style={styles.center}>
               <AppText color="tertiary">
-                {dayFilter === "pendingOvertime"
-                  ? "No overtime awaiting approval this month."
-                  : dayFilter === "missedCheckout"
-                    ? "No missed checkouts this month."
-                    : "No days to show for this month."}
+                {dayFilter ? EMPTY_FILTER_MESSAGE[dayFilter] : "No days to show for this month."}
               </AppText>
             </View>
           }
@@ -956,6 +1029,15 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     gap: 1,
     minWidth: 76,
+  },
+  dayAction: {
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 28,
+    marginTop: spacing[1],
+    paddingHorizontal: spacing[3],
+    borderRadius: radii.md,
+    borderWidth: 1,
   },
   dayMarkers: {
     flexDirection: "row",
