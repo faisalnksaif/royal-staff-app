@@ -1,5 +1,5 @@
 import api from "./apiClient"
-import type { DailyCheckCategoriesByDepartment, DailyCheckCategoriesByRubric, TodayDailyCheckCategory } from "../types"
+import type { DailyCheckCategoriesByDepartment, DailyCheckCategoriesByRubric, MonthlyDailyCheck, TodayDailyCheckCategory } from "../types"
 
 async function getCategoriesByDepartment(): Promise<{ success: boolean; data: DailyCheckCategoriesByDepartment }> {
   const { data } = await api.http.request({
@@ -21,7 +21,19 @@ async function getCategoriesByRubric(): Promise<{ success: boolean; data: DailyC
   return data as { success: boolean; data: DailyCheckCategoriesByRubric }
 }
 
-export const dailyCheckCategoryService = { getCategoriesByDepartment, getCategoriesByRubric }
+/** Every issue marked in a month (YYYY-MM), across all staff and categories. */
+async function getMonthly(month: string): Promise<{ success: boolean; data: MonthlyDailyCheck }> {
+  const { data } = await api.http.request({
+    path: "/daily-check/monthly",
+    method: "GET",
+    query: { month },
+    secure: true,
+    format: "json",
+  })
+  return data as { success: boolean; data: MonthlyDailyCheck }
+}
+
+export const dailyCheckCategoryService = { getCategoriesByDepartment, getCategoriesByRubric, getMonthly }
 
 function normalizePath(apiBasePath: string): string {
   return apiBasePath.replace(/^\/api/, "")

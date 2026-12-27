@@ -1071,6 +1071,21 @@ export interface TodayDailyCheckCategory {
   staff: DailyCheckCategoryRecord[]
 }
 
+export interface MonthlyDailyCheckIssue {
+  staffId: number
+  /** YYYY-MM-DD, IST */
+  date: string
+  category: string
+  violations: string[]
+  remarks: string | null
+}
+
+export interface MonthlyDailyCheck {
+  /** YYYY-MM */
+  month: string
+  issues: MonthlyDailyCheckIssue[]
+}
+
 export interface ScoreBreakdownItem {
   rule: string
   category: string

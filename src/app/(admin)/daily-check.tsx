@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from "react"
 import { View, FlatList, ScrollView, ActivityIndicator, StyleSheet, Pressable, useWindowDimensions, Modal, Platform } from "react-native"
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker"
 import { useQuery, useQueries, useMutation, useQueryClient } from "@tanstack/react-query"
-import { Check, X, AlertCircle, Search, XCircle, ChevronLeft, ChevronRight, LayoutGrid, Table, StickyNote } from "lucide-react-native"
+import { Check, X, AlertCircle, Search, XCircle, ChevronLeft, ChevronRight, LayoutGrid, Table, StickyNote, CalendarDays } from "lucide-react-native"
 import moment from "moment"
 import Toast from "react-native-toast-message"
 import BackButton from "../../components/shared/BackButton"
@@ -16,17 +16,13 @@ import { spacing, colors as palette, radii } from "../../constants/theme"
 import { attendanceService } from "../../services/attendanceService"
 import { dailyCheckCategoryService, createCategoryService } from "../../services/dailyCheckCategoryService"
 import { useDepartments } from "../../hooks/useDepartments"
+import MonthPickerModal from "../../components/shared/MonthPickerModal"
+import StaffMonthlyView, { type StaffMonthlyRecord } from "../../components/daily-check/StaffMonthlyView"
+import { humanizeViolationKey } from "../../utils/helpers"
 import type { DailyCheckCategoryDef, TodayDailyCheckCategory } from "../../types"
 
 const UNASSIGNED_DEPARTMENT = "Other"
 const PINNED_DEPARTMENT = "Store"
-
-function humanizeViolationKey(key: string): string {
-  return key
-    .split("_")
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(" ")
-}
 
 interface StaffDailyCheck {
   staffId: number
@@ -638,10 +634,12 @@ export default function DailyCheckScreen() {
   const { colors, isDark } = useTheme()
   const { isTablet } = useTablet()
   const [search, setSearch] = useState("")
-  const [viewMode, setViewMode] = useState<"grid" | "sheet">("sheet")
+  const [viewMode, setViewMode] = useState<"grid" | "sheet" | "month">("sheet")
   const [selectedDepartment, setSelectedDepartment] = useState<string | null>(null)
   const [issuesOnly, setIssuesOnly] = useState(false)
   const [selectedDate, setSelectedDate] = useState(() => moment().format("YYYY-MM-DD"))
+  const [selectedMonth, setSelectedMonth] = useState(() => moment().format("YYYY-MM"))
+  const [monthPickerVisible, setMonthPickerVisible] = useState(false)
   const [updatingKeys, setUpdatingKeys] = useState<Set<string>>(new Set())
   const pendingViolationsRef = useRef<Map<string, string[]>>(new Map())
   const queryClient = useQueryClient()
@@ -653,6 +651,18 @@ export default function DailyCheckScreen() {
   const today = moment().format("YYYY-MM-DD")
   const isToday = selectedDate === today
   const displayDate = moment(selectedDate).format("ddd, D MMM YYYY")
+  const isMonthView = viewMode === "month"
+  // The arrows step by month in the monthly view and by day otherwise.
+  const atLatest = isMonthView ? selectedMonth >= today.slice(0, 7) : isToday
+
+  function shiftMonth(n: number) {
+    setSelectedMonth((m) => moment(m, "YYYY-MM").add(n, "month").format("YYYY-MM"))
+  }
+
+  function openDay(date: string) {
+    setSelectedDate(date)
+    setViewMode("sheet")
+  }
 
   function goToPreviousDay() {
     setSelectedDate((d) => moment(d).subtract(1, "day").format("YYYY-MM-DD"))
@@ -794,6 +804,7 @@ export default function DailyCheckScreen() {
       remarks: string
     }) => createCategoryService(apiBasePath).update(staffId, violations, remarks, selectedDate),
     onSuccess: (_, { apiBasePath, staffId, violations, remarks }) => {
+      queryClient.invalidateQueries({ queryKey: ["daily-check-monthly"] })
       queryClient.setQueryData(
         ["category-today", apiBasePath, selectedDate],
         (old: { success: boolean; data: TodayDailyCheckCategory } | undefined) => {
@@ -878,6 +889,20 @@ export default function DailyCheckScreen() {
     return result
   }, [records, search, issuesOnly])
 
+  const monthlyStaff = useMemo<StaffMonthlyRecord[]>(() => {
+    const query = search.trim().toLowerCase()
+    return records
+      .map((r) => ({
+        staffId: r.staffId,
+        staffName: r.staffName,
+        categories: r.categories,
+        department: departmentById.get(r.staffId) ?? UNASSIGNED_DEPARTMENT,
+      }))
+      .filter((r) => r.categories.length > 0)
+      .filter((r) => !query || r.staffName.toLowerCase().includes(query))
+      .filter((r) => !selectedDepartment || r.department === selectedDepartment)
+  }, [records, departmentById, search, selectedDepartment])
+
   // Empty lists are usually the result of a filter, so say which one rather
   // than implying there are no staff at all.
   const emptyMessage = search
@@ -941,15 +966,19 @@ export default function DailyCheckScreen() {
         </View>
 
         <View style={styles.dateNav}>
-          <Pressable onPress={goToPreviousDay} hitSlop={8} style={styles.dateNavBtn}>
+          <Pressable onPress={isMonthView ? () => shiftMonth(-1) : goToPreviousDay} hitSlop={8} style={styles.dateNavBtn}>
             <ChevronLeft size={18} color={colors.text.secondary} strokeWidth={2} />
           </Pressable>
-          <Pressable onPress={openDatePicker} hitSlop={8} style={styles.dateNavPicker}>
+          <Pressable
+            onPress={isMonthView ? () => setMonthPickerVisible(true) : openDatePicker}
+            hitSlop={8}
+            style={styles.dateNavPicker}
+          >
             <AppText variant="bodyMedium" style={styles.dateNavLabel}>
-              {isToday ? "Today" : displayDate}
+              {isMonthView ? moment(selectedMonth, "YYYY-MM").format("MMM YYYY") : isToday ? "Today" : displayDate}
             </AppText>
             {/* Invisible input over the label so the browser anchors its calendar here */}
-            {Platform.OS === "web" &&
+            {Platform.OS === "web" && !isMonthView &&
               React.createElement("input", {
                 ref: webDateInputRef,
                 type: "date",
@@ -973,12 +1002,12 @@ export default function DailyCheckScreen() {
               })}
           </Pressable>
           <Pressable
-            onPress={goToNextDay}
+            onPress={isMonthView ? () => shiftMonth(1) : goToNextDay}
             hitSlop={8}
-            disabled={isToday}
-            style={[styles.dateNavBtn, isToday && styles.dateNavBtnDisabled]}
+            disabled={atLatest}
+            style={[styles.dateNavBtn, atLatest && styles.dateNavBtnDisabled]}
           >
-            <ChevronRight size={18} color={isToday ? colors.text.tertiary : colors.text.secondary} strokeWidth={2} />
+            <ChevronRight size={18} color={atLatest ? colors.text.tertiary : colors.text.secondary} strokeWidth={2} />
           </Pressable>
 
           <View style={[styles.viewSwitch, { borderColor: colors.border }]}>
@@ -994,9 +1023,23 @@ export default function DailyCheckScreen() {
             >
               <Table size={15} color={viewMode === "sheet" ? colors.accent : colors.text.secondary} strokeWidth={2} />
             </Pressable>
+            <Pressable
+              onPress={() => setViewMode("month")}
+              accessibilityLabel="Monthly view by staff"
+              style={[styles.viewSwitchBtn, isMonthView && { backgroundColor: colors.accent + "18" }]}
+            >
+              <CalendarDays size={15} color={isMonthView ? colors.accent : colors.text.secondary} strokeWidth={2} />
+            </Pressable>
           </View>
         </View>
       </View>
+
+      <MonthPickerModal
+        visible={monthPickerVisible}
+        month={selectedMonth}
+        onSelect={setSelectedMonth}
+        onClose={() => setMonthPickerVisible(false)}
+      />
 
       {Platform.OS === "ios" && (
         <Modal
@@ -1096,7 +1139,7 @@ export default function DailyCheckScreen() {
         />
       </View>
 
-      {!isToday && (
+      {!isToday && !isMonthView && (
         <View style={[styles.pastBanner, { backgroundColor: palette.warning.default + "14", borderBottomColor: colors.border }]}>
           <AlertCircle size={15} color={palette.warning.default} strokeWidth={2} />
           <AppText variant="bodySmall" style={{ color: palette.warning.default }}>
@@ -1106,7 +1149,7 @@ export default function DailyCheckScreen() {
       )}
 
       {/* Legend */}
-      <View style={[styles.legend, { backgroundColor: colors.background.secondary, borderBottomColor: colors.border }]}>
+      {!isMonthView && <View style={[styles.legend, { backgroundColor: colors.background.secondary, borderBottomColor: colors.border }]}>
         <AppText variant="bodySmall" color="tertiary">
           {viewMode === "sheet"
             ? "Tap any cell to review and record its violations"
@@ -1126,9 +1169,18 @@ export default function DailyCheckScreen() {
             </AppText>
           </View>
         </View>
-      </View>
+      </View>}
 
-      {viewMode === "sheet" ? (
+      {isMonthView ? (
+        <StaffMonthlyView
+          month={selectedMonth}
+          staff={monthlyStaff}
+          isLoadingStaff={isLoadingStaff || isLoadingCategories}
+          issuesOnly={issuesOnly}
+          emptyMessage={emptyMessage}
+          onOpenDay={openDay}
+        />
+      ) : viewMode === "sheet" ? (
         isLoading ? (
           <ActivityIndicator size="large" color={colors.accent} style={styles.center} />
         ) : filteredRecords.length === 0 ? (
@@ -1240,6 +1292,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    flexWrap: "wrap",
+    rowGap: spacing[3],
   },
   headerLeft: { flexDirection: "row", alignItems: "center", gap: spacing[3] },
   dateNav: { flexDirection: "row", alignItems: "center", gap: spacing[2] },

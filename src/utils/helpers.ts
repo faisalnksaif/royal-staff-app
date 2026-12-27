@@ -52,3 +52,10 @@ export function formatAmount(n: number | null | undefined): string {
 export function toTitleCase(s: string): string {
   return s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())
 }
+
+export function humanizeViolationKey(key: string): string {
+  return key
+    .split("_")
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ")
+}
