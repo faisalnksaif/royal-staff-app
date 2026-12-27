@@ -12,12 +12,14 @@ import {
   ScrollView,
 } from "react-native"
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { Search, ChevronDown, X, Ban, Trash2 } from "lucide-react-native"
+import { Search, ChevronDown, X, Ban, Trash2, BadgePercent } from "lucide-react-native"
 import DrawerMenuButton from "../../components/shared/DrawerMenuButton"
 import StaffPickerModal from "../../components/shared/StaffPickerModal"
+import IncentiveExclusionModal from "../../components/shared/IncentiveExclusionModal"
 import AppText from "../../components/ui/AppText"
 import AppCard from "../../components/ui/AppCard"
 import { useTheme } from "../../providers/ThemeProvider"
+import { useRole } from "../../hooks/useRole"
 import { spacing, radii, colors as palette } from "../../constants/theme"
 import { useRouter } from "expo-router"
 import { mappingService, type CustomerMapping, type StaffOption } from "../../services/mappingService"
@@ -207,12 +209,15 @@ function MappingRow({
   staff,
   onReassign,
   onHold,
+  onIncentive,
   onDelete,
 }: {
   item: CustomerMapping
   staff: StaffOption[]
   onReassign: (ledgerId: number, current: number | null) => void
   onHold: (item: CustomerMapping) => void
+  /** Absent when the viewer may not change incentives (HR). */
+  onIncentive?: (item: CustomerMapping) => void
   onDelete: (item: CustomerMapping) => void
 }) {
   const { colors } = useTheme()
@@ -255,6 +260,11 @@ function MappingRow({
               <AppText variant="caption" style={{ color: palette.error.default, fontSize: 9 }}>Unassigned</AppText>
             </View>
           )}
+          {item.incentive_excluded && (
+            <View style={[styles.badge, { backgroundColor: palette.warning.default + "22" }]}>
+              <AppText variant="caption" style={{ color: palette.warning.default, fontSize: 9 }}>No incentive</AppText>
+            </View>
+          )}
         </View>
         {item.mobile && <AppText variant="caption" color="tertiary">{item.mobile}</AppText>}
         {item.on_hold && item.hold_reason && (
@@ -276,6 +286,16 @@ function MappingRow({
         </AppText>
         <ChevronDown size={12} color={colors.text.tertiary} strokeWidth={1.75} />
       </TouchableOpacity>
+      {onIncentive && (
+        <TouchableOpacity
+          onPress={() => onIncentive(item)}
+          hitSlop={8}
+          style={styles.holdBtn}
+          accessibilityLabel={item.incentive_excluded ? "Include in incentives" : "Exclude from incentives"}
+        >
+          <BadgePercent size={16} color={item.incentive_excluded ? palette.warning.default : colors.text.tertiary as string} strokeWidth={1.75} />
+        </TouchableOpacity>
+      )}
       <TouchableOpacity
         onPress={() => onHold(item)}
         hitSlop={8}
@@ -299,12 +319,14 @@ function MappingRow({
 export default function MappingsScreen() {
   const { colors } = useTheme()
   const qc = useQueryClient()
+  const { isAdmin } = useRole()
 
   const [search, setSearch] = useState("")
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [ownership, setOwnership] = useState<"all" | "assigned" | "unassigned">("all")
   const [holdFilter, setHoldFilter] = useState<"all" | "held" | "not_held">("all")
+  const [incentiveFilter, setIncentiveFilter] = useState<"all" | "excluded" | "included">("all")
   const [sortBy, setSortBy] = useState<"created_at" | "balance" | "name">("created_at")
   const [order, setOrder] = useState<"asc" | "desc">("desc")
 
@@ -313,6 +335,7 @@ export default function MappingsScreen() {
   const [pickerCurrentStaffId, setPickerCurrentStaffId] = useState<number | null>(null)
 
   const [holdModalItem, setHoldModalItem] = useState<CustomerMapping | null>(null)
+  const [incentiveItem, setIncentiveItem] = useState<CustomerMapping | null>(null)
   const [deleteModalItem, setDeleteModalItem] = useState<CustomerMapping | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
@@ -325,9 +348,9 @@ export default function MappingsScreen() {
     hasNextPage,
     isFetchingNextPage,
   } = useInfiniteQuery({
-    queryKey: ["mappings", debouncedSearch, ownership, holdFilter, sortBy, order],
+    queryKey: ["mappings", debouncedSearch, ownership, holdFilter, incentiveFilter, sortBy, order],
     queryFn: ({ pageParam }) =>
-      mappingService.getMappings({ page: pageParam, limit: PAGE_SIZE, search: debouncedSearch || undefined, ownership, hold: holdFilter, sortBy, order }),
+      mappingService.getMappings({ page: pageParam, limit: PAGE_SIZE, search: debouncedSearch || undefined, ownership, hold: holdFilter, incentive: incentiveFilter, sortBy, order }),
     initialPageParam: 1,
     getNextPageParam: (lastPage) =>
       lastPage.pagination.page < lastPage.pagination.pages ? lastPage.pagination.page + 1 : undefined,
@@ -373,7 +396,7 @@ export default function MappingsScreen() {
     mutationFn: ({ ledgerId, hold, reason }: { ledgerId: number; hold: boolean; reason: string }) =>
       mappingService.holdCustomer(ledgerId, { hold, reason: hold ? reason : undefined }),
     onSuccess: (result) => {
-      qc.setQueryData<typeof data>(["mappings", debouncedSearch, ownership, holdFilter, sortBy, order], (old) => {
+      qc.setQueryData<typeof data>(["mappings", debouncedSearch, ownership, holdFilter, incentiveFilter, sortBy, order], (old) => {
         if (!old) return old
         return {
           ...old,
@@ -507,6 +530,24 @@ export default function MappingsScreen() {
             )
           })}
           <View style={[styles.chip, { borderColor: "transparent", marginLeft: spacing[2] }]}>
+            <AppText variant="caption" color="tertiary">Incentive:</AppText>
+          </View>
+          {([
+            { value: "all", label: "All" },
+            { value: "excluded", label: "Excluded" },
+            { value: "included", label: "Included" },
+          ] as const).map(({ value, label }) => {
+            const active = incentiveFilter === value
+            return (
+              <TouchableOpacity key={value} onPress={() => setIncentiveFilter(value)}
+                style={[styles.chip, { borderColor: active ? colors.accent as string : colors.border as string, backgroundColor: active ? (colors.accent as string) + "18" : "transparent" }]}>
+                <AppText variant="caption" style={{ color: active ? colors.accent as string : colors.text.secondary as string }}>
+                  {label}
+                </AppText>
+              </TouchableOpacity>
+            )
+          })}
+          <View style={[styles.chip, { borderColor: "transparent", marginLeft: spacing[2] }]}>
             <AppText variant="caption" color="tertiary">Sort:</AppText>
           </View>
           {(["created_at", "balance", "name"] as const).map((v) => {
@@ -551,7 +592,7 @@ export default function MappingsScreen() {
           data={items}
           keyExtractor={(item) => String(item.ledger_id)}
           renderItem={({ item }) => (
-            <MappingRow item={item} staff={staff} onReassign={openPicker} onHold={setHoldModalItem} onDelete={openDelete} />
+            <MappingRow item={item} staff={staff} onReassign={openPicker} onHold={setHoldModalItem} onIncentive={isAdmin ? setIncentiveItem : undefined} onDelete={openDelete} />
           )}
           onEndReached={() => { if (hasNextPage && !isFetchingNextPage) fetchNextPage() }}
           onEndReachedThreshold={0.3}
@@ -585,6 +626,16 @@ export default function MappingsScreen() {
         item={holdModalItem}
         onConfirm={handleHoldConfirm}
         onClose={() => setHoldModalItem(null)}
+      />
+
+      <IncentiveExclusionModal
+        target={incentiveItem && {
+          ledgerId: incentiveItem.ledger_id,
+          name: incentiveItem.name,
+          excluded: !!incentiveItem.incentive_excluded,
+          reason: incentiveItem.incentive_excluded_reason,
+        }}
+        onClose={() => setIncentiveItem(null)}
       />
 
       {/* Delete modal */}

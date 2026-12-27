@@ -33,6 +33,7 @@ import {
   LockOpen,
   ThumbsUp,
   XCircle,
+  BadgePercent,
 } from "lucide-react-native"
 import { Linking } from "react-native"
 import AppText from "../../../components/ui/AppText"
@@ -52,6 +53,7 @@ import { followupService } from "../../../services/followupService"
 import { mappingService } from "../../../services/mappingService"
 import { feedbackService } from "../../../services/feedbackService"
 import { WEB_BASE_URL } from "../../../constants/config"
+import IncentiveExclusionModal from "../../../components/shared/IncentiveExclusionModal"
 import StaffPickerModal from "../../../components/shared/StaffPickerModal"
 import { formatDate, formatAmount, toTitleCase } from "../../../utils/helpers"
 import moment from "moment"
@@ -565,6 +567,7 @@ export default function CustomerDetailScreen() {
   const [chartContainerWidth, setChartContainerWidth] = useState(0)
   const [staffPickerOpen, setStaffPickerOpen] = useState(false)
   const [holdModalOpen, setHoldModalOpen] = useState(false)
+  const [incentiveModalOpen, setIncentiveModalOpen] = useState(false)
 
   const isStaff = user?.role === "staff"
   const { isAdmin } = useRole()
@@ -629,6 +632,7 @@ export default function CustomerDetailScreen() {
   const profileOwnership = ledgerData?.pages[0]?.ownership ?? null
   const ledgerCustomer = ledgerData?.pages[0]?.data.customer ?? null
   const isHeld = !!ledgerCustomer?.on_hold
+  const isIncentiveExcluded = !!ledgerCustomer?.incentive_excluded
 
   const calculatedOpening = useMemo(() => {
     if (!ledgerSummary) return null
@@ -1181,6 +1185,40 @@ export default function CustomerDetailScreen() {
                 </View>
               </AppCard>
             )}
+
+            {/* Incentives */}
+            {isAdmin && ledgerCustomer && (
+              <AppCard elevation="sm" style={styles.profileCard}>
+                <AppText variant="label" color="tertiary" style={styles.profileSectionLabel}>INCENTIVES</AppText>
+                <View style={styles.profileCardBody}>
+                  <View style={styles.profileRow}>
+                    <AppText variant="caption" color="secondary">Sales & collections</AppText>
+                    <View style={[styles.profilePill, { backgroundColor: isIncentiveExcluded ? palette.warning.default + "22" : colors.background.secondary }]}>
+                      <AppText variant="caption" style={{ fontSize: 12, color: isIncentiveExcluded ? palette.warning.default : colors.text.secondary }}>
+                        {isIncentiveExcluded ? "Excluded" : "Counted"}
+                      </AppText>
+                    </View>
+                  </View>
+                  {isIncentiveExcluded && (
+                    <AppText variant="caption" color="tertiary">
+                      Excluded{ledgerCustomer.incentive_excluded_by_staff_name ? ` by ${toTitleCase(ledgerCustomer.incentive_excluded_by_staff_name)}` : ""}
+                      {ledgerCustomer.incentive_excluded_at ? ` · ${formatDate(ledgerCustomer.incentive_excluded_at)}` : ""}
+                      {ledgerCustomer.incentive_excluded_reason ? ` · ${ledgerCustomer.incentive_excluded_reason}` : ""}
+                    </AppText>
+                  )}
+                  <TouchableOpacity
+                    onPress={() => setIncentiveModalOpen(true)}
+                    style={[styles.reassignBtn, { borderColor: colors.border }]}
+                    activeOpacity={0.7}
+                  >
+                    <BadgePercent size={14} color={colors.accent} strokeWidth={2} />
+                    <AppText variant="caption" color="accent">
+                      {isIncentiveExcluded ? "Include in incentives" : "Exclude from incentives"}
+                    </AppText>
+                  </TouchableOpacity>
+                </View>
+              </AppCard>
+            )}
           </ScrollView>
         )
       )}
@@ -1201,6 +1239,18 @@ export default function CustomerDetailScreen() {
           onClose={() => setHoldModalOpen(false)}
           onConfirm={(reason) => setHold({ hold: true, reason })}
           isLoading={isHolding}
+        />
+      )}
+
+      {isAdmin && (
+        <IncentiveExclusionModal
+          target={incentiveModalOpen && ledgerCustomer ? {
+            ledgerId: ledgerCustomer.ledger_id,
+            name: ledgerCustomer.name,
+            excluded: isIncentiveExcluded,
+            reason: ledgerCustomer.incentive_excluded_reason,
+          } : null}
+          onClose={() => setIncentiveModalOpen(false)}
         />
       )}
 

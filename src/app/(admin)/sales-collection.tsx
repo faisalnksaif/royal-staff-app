@@ -140,6 +140,17 @@ export default function SalesCollectionScreen() {
             </View>
           )}
 
+          {data.excluded != null && data.excluded.customers > 0 && (
+            <View style={[styles.received, { borderBottomColor: colors.border }]}>
+              <AppText variant="bodyMedium">
+                {data.excluded.customers} customer{data.excluded.customers !== 1 ? "s" : ""} excluded from incentives
+              </AppText>
+              <AppText variant="caption" color="tertiary" style={{ fontSize: 12 }}>
+                Not counted anywhere on this page: ₹{formatAmount(data.excluded.sales)} sales, ₹{formatAmount(data.excluded.collected)} collected on them, ₹{formatAmount(data.excluded.received)} received in the month
+              </AppText>
+            </View>
+          )}
+
           {data.windowOpen && (
             <View style={[styles.note, { backgroundColor: palette.warning.default + "14" }]}>
               <Info size={14} color={palette.warning.default} strokeWidth={2} />

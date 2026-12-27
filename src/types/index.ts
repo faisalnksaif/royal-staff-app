@@ -312,6 +312,10 @@ export interface CustomerLedgerResponse {
       hold_reason?: string | null
       held_by_staff_name?: string | null
       held_at?: string | null
+      incentive_excluded?: boolean | null
+      incentive_excluded_reason?: string | null
+      incentive_excluded_by_staff_name?: string | null
+      incentive_excluded_at?: string | null
     }
     entries: LedgerEntry[]
   }
@@ -1926,6 +1930,8 @@ export interface SalesCollectionSummary {
     receivedForOlder?: number
   }
   staff: SalesCollectionStaffRow[]
+  /** Left out of everything above: customers excluded from incentives. Optional until the backend is deployed. */
+  excluded?: { customers: number; sales: number; collected: number; received: number }
 }
 
 export interface SalesCollectionReceiptShare {

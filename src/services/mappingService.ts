@@ -15,6 +15,19 @@ export interface CustomerMapping {
   hold_reason?: string | null
   held_by_staff_name?: string | null
   held_at?: string | null
+  incentive_excluded?: boolean
+  incentive_excluded_reason?: string | null
+  incentive_excluded_by_staff_name?: string | null
+  incentive_excluded_at?: string | null
+}
+
+export interface IncentiveExclusionResult {
+  ledger_id: number
+  name: string
+  incentive_excluded: boolean
+  incentive_excluded_reason: string | null
+  incentive_excluded_by_staff_name: string | null
+  incentive_excluded_at: string | null
 }
 
 export interface HoldCustomerPayload {
@@ -56,6 +69,7 @@ async function getMappings(params: {
   search?: string
   ownership?: "all" | "assigned" | "unassigned"
   hold?: "all" | "held" | "not_held"
+  incentive?: "all" | "excluded" | "included"
   sortBy?: "created_at" | "balance" | "name"
   order?: "asc" | "desc"
   newDays?: number
@@ -66,6 +80,7 @@ async function getMappings(params: {
   if (params.search) qs.set("search", params.search)
   if (params.ownership && params.ownership !== "all") qs.set("ownership", params.ownership)
   if (params.hold && params.hold !== "all") qs.set("hold", params.hold)
+  if (params.incentive && params.incentive !== "all") qs.set("incentive", params.incentive)
   if (params.sortBy && params.sortBy !== "created_at") qs.set("sortBy", params.sortBy)
   if (params.order && params.order !== "desc") qs.set("order", params.order)
   if (params.newDays != null && params.newDays !== 7) qs.set("newDays", String(params.newDays))
@@ -110,6 +125,20 @@ async function holdCustomer(ledgerId: number, payload: HoldCustomerPayload): Pro
   return data.data
 }
 
+async function setIncentiveExclusion(
+  ledgerId: number,
+  payload: { excluded: boolean; reason?: string },
+): Promise<IncentiveExclusionResult> {
+  const { data } = await api.http.request<{ success: boolean; data: IncentiveExclusionResult }>({
+    path: `/ledger/customers/${ledgerId}/incentive-exclusion`,
+    method: "PUT",
+    body: payload,
+    secure: true,
+    format: "json",
+  })
+  return data.data
+}
+
 export interface DeleteCustomerResult {
   ledger_id: number
   name: string
@@ -127,4 +156,4 @@ async function deleteCustomer(ledgerId: number, reason: string): Promise<DeleteC
   return data.data
 }
 
-export const mappingService = { getMappings, getStaffOptions, reassign, holdCustomer, deleteCustomer }
+export const mappingService = { getMappings, getStaffOptions, reassign, holdCustomer, setIncentiveExclusion, deleteCustomer }
